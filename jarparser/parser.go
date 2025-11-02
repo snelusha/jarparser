@@ -3,6 +3,7 @@ package jarparser
 import (
 	"archive/zip"
 	"fmt"
+	"io"
 	"os"
 )
 
@@ -84,6 +85,30 @@ func (p Parser) GetFileCount() (int, error) {
 	}
 
 	return count, nil
+}
+
+func (p *Parser) ReadFile(filename string) ([]byte, error) {
+	if err := p.ensureOpen(); err != nil {
+		return nil, err
+	}
+
+	file, err := p.findFile(filename)
+	if err != nil {
+		return nil, fmt.Errorf("file not found: %s", filename)
+	}
+
+	rc, err := file.Open()
+	if err != nil {
+		return nil, fmt.Errorf("failed to open file: %w", err)
+	}
+	defer rc.Close()
+
+	content, err := io.ReadAll(rc)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read file: %w", err)
+	}
+
+	return content, nil
 }
 
 func (p Parser) findFile(name string) (*zip.File, error) {
