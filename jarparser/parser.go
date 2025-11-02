@@ -85,3 +85,17 @@ func (p Parser) GetFileCount() (int, error) {
 
 	return count, nil
 }
+
+func (p Parser) findFile(name string) (*zip.File, error) {
+	if err := p.ensureOpen(); err != nil {
+		return nil, err
+	}
+
+	for _, file := range p.reader.File {
+		if file.Name == name {
+			return file, nil
+		}
+	}
+
+	return nil, fmt.Errorf("file not found in JAR: %s", name)
+}
