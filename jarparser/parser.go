@@ -69,3 +69,19 @@ func (p *Parser) ListFiles() ([]string, error) {
 
 	return files, nil
 }
+
+func (p Parser) GetFileCount() (int, error) {
+	if err := p.ensureOpen(); err != nil {
+		return 0, err
+	}
+
+	count := 0
+
+	for _, file := range p.reader.File {
+		if !file.FileInfo().IsDir() {
+			count = count + 1
+		}
+	}
+
+	return count, nil
+}
