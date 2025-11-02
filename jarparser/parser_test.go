@@ -177,3 +177,53 @@ func TestManifestGetAttribute(t *testing.T) {
 		t.Errorf("expected Non-Existent-Attribute to not exist, got '%s'", value)
 	}
 }
+
+func TestGetClasses(t *testing.T) {
+	parser := NewParser("testdata/sample.jar")
+	err := parser.Open()
+	if err != nil {
+		t.Fatalf("failed to open valid JAR file: %v", err)
+	}
+	defer parser.Close()
+
+	classes, err := parser.GetClasses()
+	if err != nil {
+		t.Fatalf("failed to get classes: %v", err)
+	}
+
+	if len(classes) != 1 {
+		t.Fatalf("expected 1 class, got %d", len(classes))
+	}
+
+	classInfo := classes[0]
+	if classInfo.Path != "Hello.class" {
+		t.Errorf("expected Path 'Hello.class', got '%s'", classInfo.Path)
+	}
+	if classInfo.ClassName != "Hello" {
+		t.Errorf("expected ClassName 'Hello', got '%s'", classInfo.ClassName)
+	}
+	if classInfo.PackageName != "" {
+		t.Errorf("expected PackageName '', got '%s'", classInfo.PackageName)
+	}
+	if classInfo.SimpleName != "Hello" {
+		t.Errorf("expected SimpleName 'Hello', got '%s'", classInfo.SimpleName)
+	}
+}
+
+func TestGetClassCount(t *testing.T) {
+	parser := NewParser("testdata/sample.jar")
+	err := parser.Open()
+	if err != nil {
+		t.Fatalf("failed to open valid JAR file: %v", err)
+	}
+	defer parser.Close()
+
+	count, err := parser.GetClassCount()
+	if err != nil {
+		t.Fatalf("failed to get class count: %v", err)
+	}
+
+	if count != 1 {
+		t.Fatalf("expected class count 1, got %d", count)
+	}
+}
