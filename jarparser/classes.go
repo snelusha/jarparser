@@ -1,6 +1,9 @@
 package jarparser
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 type ClassInfo struct {
 	Path        string
@@ -28,13 +31,63 @@ func (p *Parser) GetClasses() ([]ClassInfo, error) {
 	return classes, nil
 }
 
-func (p *Parser) GetClassCount() (int, error) {
+func (p Parser) GetClassCount() (int, error) {
 	classes, err := p.GetClasses()
 	if err != nil {
 		return 0, err
 	}
 
 	return len(classes), nil
+}
+
+func (p Parser) GetClassesByPackage() (map[string][]ClassInfo, error) {
+	classes, err := p.GetClasses()
+	if err != nil {
+		return nil, err
+	}
+
+	packageMap := make(map[string][]ClassInfo)
+
+	for _, class := range classes {
+		pkg := class.PackageName
+		if pkg == "" {
+			pkg = "<default>"
+		}
+		packageMap[pkg] = append(packageMap[pkg], class)
+	}
+
+	return packageMap, nil
+}
+
+func (p *Parser) HasClass(className string) (bool, error) {
+	if err := p.ensureOpen(); err != nil {
+		return false, err
+	}
+
+	classPath := strings.ReplaceAll(className, ".", "/") + ".class"
+
+	_, err := p.findFile(classPath)
+	if err != nil {
+		return false, nil
+	}
+
+	return true, nil
+}
+
+func (p Parser) GetClass(className string) (*ClassInfo, error) {
+	if err := p.ensureOpen(); err != nil {
+		return nil, err
+	}
+
+	classPath := strings.ReplaceAll(className, ".", "/") + ".class"
+
+	file, err := p.findFile(classPath)
+	if err != nil {
+		return nil, fmt.Errorf("class %s not found: %w", className, err)
+	}
+
+	classInfo := parseClassPath(file.Name)
+	return &classInfo, nil
 }
 
 func parseClassPath(path string) ClassInfo {
