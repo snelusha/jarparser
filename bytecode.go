@@ -3,6 +3,7 @@ package jarparser
 import (
 	"encoding/binary"
 	"fmt"
+	"strings"
 )
 
 type ClassFile struct {
@@ -45,8 +46,8 @@ func (p *Parser) ParseClassFile(className string) (*ClassFile, error) {
 	}
 
 	classPath := className
-	if !endsWith(classPath, ".class") {
-		classPath = replaceAll(className, ".", "/") + ".class"
+	if !strings.HasSuffix(classPath, ".class") {
+		classPath = strings.ReplaceAll(className, ".", "/") + ".class"
 	}
 
 	content, err := p.ReadFile(classPath)
@@ -267,7 +268,7 @@ func (cp *constantPool) getClassName(index uint16) string {
 	}
 	if class, ok := cp.entries[index].(cpClass); ok {
 		name := cp.getString(class.nameIndex)
-		return replaceAll(name, "/", ".")
+		return strings.ReplaceAll(name, "/", ".")
 	}
 	return ""
 }
@@ -279,7 +280,7 @@ func (r *bytecodeReader) readFieldInfo(pool *constantPool) (FieldInfo, error) {
 	attributeCount := r.readU2()
 
 	// Skip attributes
-	for range attributeCount {
+	for i := 0; i < int(attributeCount); i++ {
 		r.readU2()               // attribute_name_index
 		length := r.readU4()     // attribute_length
 		r.readBytes(int(length)) // info
@@ -299,7 +300,7 @@ func (r *bytecodeReader) readMethodInfo(pool *constantPool) (MethodInfo, error) 
 	attributeCount := r.readU2()
 
 	// Skip attributes
-	for range attributeCount {
+	for i := 0; i < int(attributeCount); i++ {
 		r.readU2()               // attribute_name_index
 		length := r.readU4()     // attribute_length
 		r.readBytes(int(length)) // info
@@ -320,23 +321,6 @@ func formatMethodSignature(name, descriptor string) string {
 	return name + descriptor
 }
 
-func endsWith(s, suffix string) bool {
-	return len(s) >= len(suffix) && s[len(s)-len(suffix):] == suffix
-}
-
-func replaceAll(s, old, new string) string {
-	result := ""
-	for i := 0; i < len(s); i++ {
-		if i <= len(s)-len(old) && s[i:i+len(old)] == old {
-			result += new
-			i += len(old) - 1
-		} else {
-			result += string(s[i])
-		}
-	}
-	return result
-}
-
 func (cf *ClassFile) IsPublic() bool    { return cf.AccessFlags&AccPublic != 0 }
 func (cf *ClassFile) IsInterface() bool { return cf.AccessFlags&AccInterface != 0 }
 func (cf *ClassFile) IsAbstract() bool  { return cf.AccessFlags&AccAbstract != 0 }
@@ -353,7 +337,7 @@ func (m *MethodInfo) IsStatic() bool  { return m.AccessFlags&AccStatic != 0 }
 func (m *MethodInfo) IsFinal() bool   { return m.AccessFlags&AccFinal != 0 }
 
 func (cf *ClassFile) GetPublicMethods() []MethodInfo {
-	var methods []MethodInfo
+	methods := make([]MethodInfo, 0, len(cf.Methods))
 	for _, method := range cf.Methods {
 		if method.IsPublic() {
 			methods = append(methods, method)
@@ -363,7 +347,7 @@ func (cf *ClassFile) GetPublicMethods() []MethodInfo {
 }
 
 func (cf *ClassFile) GetPublicFields() []FieldInfo {
-	var fields []FieldInfo
+	fields := make([]FieldInfo, 0, len(cf.Fields))
 	for _, field := range cf.Fields {
 		if field.IsPublic() {
 			fields = append(fields, field)
@@ -385,32 +369,32 @@ func (cf *ClassFile) HasMethod(name string) bool {
 	return cf.GetMethodByName(name) != nil
 }
 
-func (cf *ClassFile) GetJavaVersion() string {
-	versions := map[uint16]string{
-		45: "Java 1.1",
-		46: "Java 1.2",
-		47: "Java 1.3",
-		48: "Java 1.4",
-		49: "Java 5",
-		50: "Java 6",
-		51: "Java 7",
-		52: "Java 8",
-		53: "Java 9",
-		54: "Java 10",
-		55: "Java 11",
-		56: "Java 12",
-		57: "Java 13",
-		58: "Java 14",
-		59: "Java 15",
-		60: "Java 16",
-		61: "Java 17",
-		62: "Java 18",
-		63: "Java 19",
-		64: "Java 20",
-		65: "Java 21",
-	}
+var javaClassVersions = map[uint16]string{
+	45: "Java 1.1",
+	46: "Java 1.2",
+	47: "Java 1.3",
+	48: "Java 1.4",
+	49: "Java 5",
+	50: "Java 6",
+	51: "Java 7",
+	52: "Java 8",
+	53: "Java 9",
+	54: "Java 10",
+	55: "Java 11",
+	56: "Java 12",
+	57: "Java 13",
+	58: "Java 14",
+	59: "Java 15",
+	60: "Java 16",
+	61: "Java 17",
+	62: "Java 18",
+	63: "Java 19",
+	64: "Java 20",
+	65: "Java 21",
+}
 
-	if ver, ok := versions[cf.MajorVersion]; ok {
+func (cf *ClassFile) GetJavaVersion() string {
+	if ver, ok := javaClassVersions[cf.MajorVersion]; ok {
 		return ver
 	}
 	return fmt.Sprintf("unknown (class version %d.%d)", cf.MajorVersion, cf.MinorVersion)
