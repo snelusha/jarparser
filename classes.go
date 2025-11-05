@@ -16,38 +16,36 @@ func (p *Parser) GetClasses() ([]ClassInfo, error) {
 	if err := p.ensureOpen(); err != nil {
 		return nil, err
 	}
-
-	var classes []ClassInfo
-
-	for _, file := range p.reader.File {
-		if file.FileInfo().IsDir() || !strings.HasSuffix(file.Name, ".class") {
-			continue
+	// Use cache built at Open(); build lazily if missing
+	if p.classesCache == nil {
+		p.classesCache = make([]ClassInfo, 0, len(p.reader.File))
+		for _, file := range p.reader.File {
+			if file.FileInfo().IsDir() || !strings.HasSuffix(file.Name, ".class") {
+				continue
+			}
+			classInfo := parseClassPath(file.Name)
+			p.classesCache = append(p.classesCache, classInfo)
 		}
-
-		classInfo := parseClassPath(file.Name)
-		classes = append(classes, classInfo)
 	}
-
-	return classes, nil
+	out := make([]ClassInfo, len(p.classesCache))
+	copy(out, p.classesCache)
+	return out, nil
 }
 
-func (p Parser) GetClassCount() (int, error) {
+func (p *Parser) GetClassCount() (int, error) {
 	classes, err := p.GetClasses()
 	if err != nil {
 		return 0, err
 	}
-
 	return len(classes), nil
 }
 
-func (p Parser) GetClassesByPackage() (map[string][]ClassInfo, error) {
+func (p *Parser) GetClassesByPackage() (map[string][]ClassInfo, error) {
 	classes, err := p.GetClasses()
 	if err != nil {
 		return nil, err
 	}
-
 	packageMap := make(map[string][]ClassInfo)
-
 	for _, class := range classes {
 		pkg := class.PackageName
 		if pkg == "" {
@@ -55,7 +53,6 @@ func (p Parser) GetClassesByPackage() (map[string][]ClassInfo, error) {
 		}
 		packageMap[pkg] = append(packageMap[pkg], class)
 	}
-
 	return packageMap, nil
 }
 
@@ -74,7 +71,7 @@ func (p *Parser) HasClass(className string) (bool, error) {
 	return true, nil
 }
 
-func (p Parser) GetClass(className string) (*ClassInfo, error) {
+func (p *Parser) GetClass(className string) (*ClassInfo, error) {
 	if err := p.ensureOpen(); err != nil {
 		return nil, err
 	}

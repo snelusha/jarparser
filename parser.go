@@ -4,12 +4,17 @@ import (
 	"archive/zip"
 	"fmt"
 	"io"
-	"os"
+	"strings"
 )
 
 type Parser struct {
 	path   string
 	reader *zip.ReadCloser
+	// optimization caches/indexes built on Open()
+	fileIndex    map[string]*zip.File
+	fileNames    []string
+	fileCount    int
+	classesCache []ClassInfo
 }
 
 func NewParser(path string) *Parser {
@@ -17,19 +22,32 @@ func NewParser(path string) *Parser {
 }
 
 func (p *Parser) Open() error {
-	if _, err := os.Stat(p.path); err != nil {
-		if os.IsNotExist(err) {
-			return fmt.Errorf("file does not exist: %s", p.path)
-		}
-		return fmt.Errorf("error accessing file: %v", err)
-	}
-
+	// Let zip.OpenReader surface accurate errors; avoid double filesystem hits
 	reader, err := zip.OpenReader(p.path)
 	if err != nil {
-		return fmt.Errorf("failed to open JAR file: %v", err)
+		return fmt.Errorf("failed to open JAR file %q: %w", p.path, err)
 	}
 
 	p.reader = reader
+
+	// Build indexes and caches for faster operations
+	p.fileIndex = make(map[string]*zip.File, len(p.reader.File))
+	p.fileNames = p.fileNames[:0]
+	p.fileCount = 0
+	p.classesCache = p.classesCache[:0]
+
+	for _, f := range p.reader.File {
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		p.fileIndex[f.Name] = f
+		p.fileNames = append(p.fileNames, f.Name)
+		p.fileCount++
+		if strings.HasSuffix(f.Name, ".class") {
+			// parseClassPath is in classes.go (same package)
+			p.classesCache = append(p.classesCache, parseClassPath(f.Name))
+		}
+	}
 
 	return nil
 }
@@ -40,10 +58,14 @@ func (p *Parser) Close() error {
 	}
 
 	if err := p.reader.Close(); err != nil {
-		return fmt.Errorf("failed to close JAR file: %v", err)
+		return fmt.Errorf("failed to close JAR file: %w", err)
 	}
 
 	p.reader = nil
+	p.fileIndex = nil
+	p.fileNames = nil
+	p.fileCount = 0
+	p.classesCache = nil
 
 	return nil
 }
@@ -59,32 +81,17 @@ func (p *Parser) ListFiles() ([]string, error) {
 	if err := p.ensureOpen(); err != nil {
 		return nil, err
 	}
-
-	files := make([]string, 0, len(p.reader.File))
-
-	for _, file := range p.reader.File {
-		if !file.FileInfo().IsDir() {
-			files = append(files, file.Name)
-		}
-	}
-
-	return files, nil
+	// Return a copy to avoid external mutation
+	out := make([]string, len(p.fileNames))
+	copy(out, p.fileNames)
+	return out, nil
 }
 
-func (p Parser) GetFileCount() (int, error) {
+func (p *Parser) GetFileCount() (int, error) {
 	if err := p.ensureOpen(); err != nil {
 		return 0, err
 	}
-
-	count := 0
-
-	for _, file := range p.reader.File {
-		if !file.FileInfo().IsDir() {
-			count = count + 1
-		}
-	}
-
-	return count, nil
+	return p.fileCount, nil
 }
 
 func (p *Parser) ReadFile(filename string) ([]byte, error) {
@@ -111,16 +118,36 @@ func (p *Parser) ReadFile(filename string) ([]byte, error) {
 	return content, nil
 }
 
-func (p Parser) findFile(name string) (*zip.File, error) {
+// ReadFileStream returns a ReadCloser for a file inside the JAR. Caller must Close.
+func (p *Parser) ReadFileStream(filename string) (io.ReadCloser, error) {
 	if err := p.ensureOpen(); err != nil {
 		return nil, err
 	}
+	f, err := p.findFile(filename)
+	if err != nil {
+		return nil, fmt.Errorf("file not found: %s", filename)
+	}
+	rc, err := f.Open()
+	if err != nil {
+		return nil, fmt.Errorf("failed to open file: %w", err)
+	}
+	return rc, nil
+}
 
+func (p *Parser) findFile(name string) (*zip.File, error) {
+	if err := p.ensureOpen(); err != nil {
+		return nil, err
+	}
+	if p.fileIndex != nil {
+		if f, ok := p.fileIndex[name]; ok {
+			return f, nil
+		}
+		return nil, fmt.Errorf("file not found in JAR: %s", name)
+	}
 	for _, file := range p.reader.File {
 		if file.Name == name {
 			return file, nil
 		}
 	}
-
 	return nil, fmt.Errorf("file not found in JAR: %s", name)
 }
